@@ -18,8 +18,9 @@ const ChartContainer: React.FC<ChartContainerProps> = ({ title, chartType, descr
       <p className="text-sm text-gray-500 mb-4">{description}</p>
       <div className="grow flex items-center justify-center">
         {children ? children : (
-            <div className="text-center text-gray-400 p-8 border-2 border-dashed border-gray-200 w-full h-full flex items-center justify-center rounded-md">
-            </div>
+          <div className="text-center text-gray-400 p-8 border-2 border-dashed border-gray-200 w-full h-full flex items-center justify-center rounded-md">
+            <p>⚠️ 차트 {title} 내용 구현 필요</p>
+          </div>
         )}
       </div>
     </div>

@@ -1,27 +1,25 @@
 // app/page.tsx
 'use client'; 
 
-import { useState, useEffect, useMemo } from 'react'; // useMemo 추가
+import { useState, useEffect } from 'react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar, ScatterChart, Scatter, ZAxis
 } from 'recharts';
-import ChartContainer from '@/app/components/Chart';
-import {
-  getPacketIOData, getProtocolShareData, getAccumulatedProtocolData,
-  getAvgPacketSizeData, getBroadcastData, getPacketSizeDistData, getDNSQueryData,
-  getHeatmapData
-} from '@/app/components/Data';
+import ChartContainer from '@/app/components/ChartContainer';
 
 // Recharts에서 사용할 색상 팔레트
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658'];
 
+// API 베이스 URL (환경에 맞게 수정)
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+
 // --- 차트 컴포넌트 인터페이스 정의 ---
 interface ChartProps {
-  data: any; // 각 그래프에 맞는 데이터 구조
+  data: any;
 }
 
-// --- 그래프 렌더링 함수 (데이터를 prop으로 받도록 수정) ---
+// --- 그래프 렌더링 함수 ---
 
 const PacketIOChart: React.FC<ChartProps> = ({ data }) => (
   <ResponsiveContainer width="100%" height="100%">
@@ -80,14 +78,14 @@ const AvgPacketSizeChart: React.FC<ChartProps> = ({ data }) => (
       <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
       <XAxis dataKey="x" name="시간 경과" unit="s" stroke="#555" />
       <YAxis 
-          dataKey="y"
-          name="평균 크기"
-          unit="Bytes"
-          stroke="#555"
-          tickCount={5}
-          tickFormatter={(value) => `${value} Bytes`}
-          width={80}
-          />
+        dataKey="y"
+        name="평균 크기"
+        unit="Bytes"
+        stroke="#555"
+        tickCount={5}
+        tickFormatter={(value) => `${value} Bytes`}
+        width={80}
+      />
       <Tooltip cursor={{ strokeDasharray: '3 3' }} formatter={(value, name) => [`${value} ${name === 'y' ? 'Bytes' : 's'}`, name as string]} />
       <Legend />
       <Scatter name="평균 패킷 크기" data={data} fill="#FF8042" shape="circle" />
@@ -96,7 +94,7 @@ const AvgPacketSizeChart: React.FC<ChartProps> = ({ data }) => (
 );
 
 const DataTransferHeatmap: React.FC<ChartProps> = ({ data }) => {
-  const maxZ = Math.max(...data.map((d: any) => d.z));
+  const maxZ = data.length > 0 ? Math.max(...data.map((d: any) => d.z)) : 1;
   
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -195,36 +193,153 @@ const DNSQueryChart: React.FC<ChartProps> = ({ data }) => (
   </ResponsiveContainer>
 );
 
+// --- API 호출 함수들 ---
+
+const fetchData = async (endpoint: string) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      mode: 'cors',
+    });
+    
+    if (!response.ok) {
+      console.error(`HTTP error! status: ${response.status}, endpoint: ${endpoint}`);
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    
+    const data = await response.json();
+    console.log(`Data from ${endpoint}:`, data);
+    return data;
+  } catch (error) {
+    console.error(`Error fetching ${endpoint}:`, error);
+    return null;
+  }
+};
+
+// --- 데이터 변환 함수들 ---
+
+const transformPPSData = (apiData: any) => {
+  if (!apiData || !apiData.pps_data) return [];
+  return apiData.pps_data.map((value: number, index: number) => ({
+    time: `${index}s`,
+    in: value,
+    out: value * 0.8 // 출력은 입력의 80%로 가정 (실제 API에서 제공하면 수정)
+  }));
+};
+
+const transformTopIPsData = (apiData: any) => {
+  if (!apiData || !apiData.top_ips_data) return [];
+  return Object.entries(apiData.top_ips_data).map(([ip, count]: [string, any]) => ({
+    name: ip,
+    value: count
+  }));
+};
+
+const transformAddressTypeDistribution = (apiData: any) => {
+  if (!apiData || !apiData.distribution) return [];
+  return Object.entries(apiData.distribution).map(([type, count]: [string, any]) => ({
+    name: type,
+    value: count
+  }));
+};
+
+const transformPacketSizeDistribution = (apiData: any) => {
+  if (!apiData || !apiData.distribution) return [];
+  return Object.entries(apiData.distribution).map(([size, count]: [string, any]) => ({
+    name: size,
+    count: count
+  }));
+};
+
+const transformDNSQPS = (apiData: any) => {
+  if (!apiData || !apiData.dns_qps) return [];
+  return apiData.dns_qps.map((value: number, index: number) => ({
+    time: `${apiData.x_axis?.[index] ?? index}s`,
+    queries: value
+  }));
+};
 
 // --- 메인 대시보드 컴포넌트 ---
 
-const getInitialData = () => ({
-  packetIO: getPacketIOData(),
-  protocolShare: getProtocolShareData(),
-  accumulatedProtocol: getAccumulatedProtocolData(),
-  avgPacketSize: getAvgPacketSizeData(),
-  heatmap: getHeatmapData(),
-  broadcast: getBroadcastData(),
-  packetSizeDist: getPacketSizeDistData(),
-  dnsQuery: getDNSQueryData(),
-});
+interface DashboardData {
+  packetIO: any[];
+  protocolShare: any[];
+  accumulatedProtocol: any[];
+  avgPacketSize: any[];
+  heatmap: any[];
+  broadcast: any[];
+  packetSizeDist: any[];
+  dnsQuery: any[];
+}
 
 export default function DashboardPage() {
-  // 1. 데이터 상태 관리
-  const [data, setData] = useState(getInitialData);
+  const [data, setData] = useState<DashboardData>({
+    packetIO: [],
+    protocolShare: [],
+    accumulatedProtocol: [],
+    avgPacketSize: [],
+    heatmap: [],
+    broadcast: [],
+    packetSizeDist: [],
+    dnsQuery: [],
+  });
+  const [error, setError] = useState<string | null>(null);
 
-  // 2. 2초마다 데이터 갱신
+  // 데이터 갱신
+  const updateData = async () => {
+    try {
+      const [
+        mainData,
+        addressType,
+        packetSize,
+        dnsData
+      ] = await Promise.all([
+        fetchData('/data'),
+        fetchData('/data/address_type_distribution'),
+        fetchData('/data/packet_size_distribution'),
+        fetchData('/data/dns_qps')
+      ]);
+
+      console.log('Fetched data:', { mainData, addressType, packetSize, dnsData });
+
+      const newData = {
+        packetIO: transformPPSData(mainData),
+        protocolShare: transformTopIPsData(mainData),
+        accumulatedProtocol: transformTopIPsData(mainData), // 누적 데이터로 사용
+        avgPacketSize: mainData?.pps_data?.map((value: number, index: number) => ({
+          x: index,
+          y: value * 64 // 평균 패킷 크기 추정
+        })) || [],
+        heatmap: [], // 히트맵 데이터는 별도 변환 필요
+        broadcast: transformAddressTypeDistribution(addressType),
+        packetSizeDist: transformPacketSizeDistribution(packetSize),
+        dnsQuery: transformDNSQPS(dnsData),
+      };
+
+      console.log('Transformed data:', newData);
+      setData(newData);
+      setError(null);
+    } catch (error) {
+      console.error('Error updating data:', error);
+      setError('데이터를 가져오는 중 오류가 발생했습니다.');
+    }
+  };
+
+  // 초기 로드 및 주기적 갱신
   useEffect(() => {
+    updateData(); // 초기 로드
+    
     const interval = setInterval(() => {
-      setData(getInitialData()); 
-    }, 2000); // 2000ms = 2초
+      updateData();
+    }, 500);
 
-    // 클린업 함수: 컴포넌트 unmount 시 타이머를 정리
     return () => clearInterval(interval);
-  }, []); // 빈 배열: 최초 마운트 시에만 실행
+  }, []);
 
-  // 3. 차트 배열 (데이터 상태를 prop으로 전달)
-  const charts = useMemo(() => [
+  const charts = [
     { id: 1, title: '실시간 패킷 입/출력', chartType: '라인 차트', description: '들어오고 나가는 패킷의 양을 보여줍니다.', component: <PacketIOChart data={data.packetIO} /> },
     { id: 2, title: '프로토콜 실시간 점유율', chartType: '파이 차트', description: 'TCP, UDP 등 프로토콜별 실시간 트래픽 비율을 보여줍니다.', component: <ProtocolShareChart data={data.protocolShare} /> },
     { id: 3, title: '누적 프로토콜 통계', chartType: '바 차트', description: '캡처 시작 후, 프로토콜별로 누적된 패킷 총량을 보여줍니다.', component: <AccumulatedProtocolChart data={data.accumulatedProtocol} /> },
@@ -233,10 +348,18 @@ export default function DashboardPage() {
     { id: 6, title: '유니캐스트 vs 브로드캐스트', chartType: '도넛 차트', description: '특정 대상 vs 네트워크 전체 트래픽 비율 (네트워크 소음 파악)', component: <BroadcastChart data={data.broadcast} /> },
     { id: 7, title: '패킷 크기 분포', chartType: '히스토그램 바 차트', description: '작은 패킷(제어)과 큰 패킷(데이터)의 구간별 분포를 보여줍니다.', component: <PacketSizeDistributionChart data={data.packetSizeDist} /> },
     { id: 8, title: '초당 DNS 쿼리 수', chartType: '라인 차트', description: '네트워크에서 발생하는 DNS 요청의 빈도를 실시간으로 보여줍니다.', component: <DNSQueryChart data={data.dnsQuery} /> },
-  ], [data]);
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 p-8">
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-3xl font-bold text-gray-800">네트워크 패킷 분석 대시보드</h1>
+        {error && (
+          <div className="text-red-600 text-sm bg-red-50 px-4 py-2 rounded-lg">
+            {error}
+          </div>
+        )}
+      </div>
 
       <main className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {charts.map((graph) => (
@@ -246,7 +369,22 @@ export default function DashboardPage() {
               chartType={graph.chartType}
               description={graph.description}
             >
-              {graph.component} 
+              {data[graph.id === 1 ? 'packetIO' : 
+                    graph.id === 2 ? 'protocolShare' :
+                    graph.id === 3 ? 'accumulatedProtocol' :
+                    graph.id === 4 ? 'avgPacketSize' :
+                    graph.id === 5 ? 'heatmap' :
+                    graph.id === 6 ? 'broadcast' :
+                    graph.id === 7 ? 'packetSizeDist' : 'dnsQuery'].length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                  <svg className="w-16 h-16 mb-4 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  <p className="text-sm">데이터 로딩 중...</p>
+                </div>
+              ) : (
+                graph.component
+              )}
             </ChartContainer>
           </div>
         ))}

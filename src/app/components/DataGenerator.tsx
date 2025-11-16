@@ -1,28 +1,35 @@
-// components/Data.ts
+// utils/dataGenerator.ts
 
 // 범용 시간 데이터 생성
 const generateTimeData = (count: number) => {
   return Array.from({ length: count }, (_, i) => ({
-    time: `${i * 5}s`, // 5초 간격
-    ...generateRandomData(i),
+    // 시간 레이블은 임의로 5초 간격으로 설정
+    time: `${i * 5}s`, 
   }));
 };
 
-// 그래프 1: 실시간 패킷 입/출력 (라인 차트)
+// 그래프 1 (사용하지 않음 - API에서 대체됨): 실시간 패킷 입/출력에 사용되는 랜덤 데이터 구조
 const generateRandomData = (index: number) => ({
   in: Math.floor(Math.random() * 200) + 50 + Math.sin(index / 5) * 50,
   out: Math.floor(Math.random() * 150) + 30 + Math.cos(index / 5) * 40,
 });
 
-export const getPacketIOData = () => generateTimeData(30);
+export const getPacketIOData = () => generateTimeData(30).map((d, i) => ({
+    ...d,
+    ...generateRandomData(i),
+}));
 
-// 그래프 2: 프로토콜 실시간 점유율 (파이 차트)
+// 그래프 2 (사용하지 않음 - API에서 대체됨): 프로토콜 실시간 점유율
 export const getProtocolShareData = () => ([
-  { name: 'TCP', value: Math.floor(Math.random() * 40) + 40 }, // 40-80%
-  { name: 'UDP', value: Math.floor(Math.random() * 20) + 10 }, // 10-30%
-  { name: 'ICMP', value: Math.floor(Math.random() * 5) + 1 },   // 1-6%
-  { name: 'Other', value: Math.floor(Math.random() * 5) + 1 }, // 1-6%
+  { name: 'TCP', value: Math.floor(Math.random() * 40) + 40 }, 
+  { name: 'UDP', value: Math.floor(Math.random() * 20) + 10 }, 
+  { name: 'ICMP', value: Math.floor(Math.random() * 5) + 1 },   
+  { name: 'Other', value: Math.floor(Math.random() * 5) + 1 }, 
 ]);
+
+// ----------------------------------------------------------------------
+// ⬇️ API 연동이 되지 않은 항목에서 현재 사용되는 함수 ⬇️
+// ----------------------------------------------------------------------
 
 // 그래프 3: 누적 프로토콜 통계 (바 차트)
 export const getAccumulatedProtocolData = () => ([
@@ -32,11 +39,12 @@ export const getAccumulatedProtocolData = () => ([
   { name: 'DNS', packets: Math.floor(Math.random() * 5000) + 1000 },
 ]);
 
-// 그래프 4: 평균 패킷 크기 (버블 차트 - Recharts는 산점도/Scatter 사용)
+// 그래프 4: 평균 패킷 크기 (버블 차트)
 export const getAvgPacketSizeData = () => {
   return Array.from({ length: 20 }, (_, i) => ({
-    x: i, // 시간 인덱스
-    y: Math.floor(Math.random() * 1000) + 50, // 평균 크기 (Bytes)
+    x: i + 1, // 시간 인덱스 (1s, 3s, ... 레이블에 맞춤)
+    // Y축 범위 50~1000 Bytes (Y축 가독성 개선 시 반영된 범위)
+    y: Math.floor(Math.random() * 950) + 50, 
     z: Math.floor(Math.random() * 30) + 5, // 트래픽 양 (버블 크기)
   }));
 };
@@ -64,21 +72,21 @@ export const getHeatmapData = () => {
   return data;
 };
 
-// 그래프 6: 유니캐스트 vs 브로드캐스트 (도넛 차트)
+// 그래프 6 (사용하지 않음 - API에서 대체됨): 유니캐스트 vs 브로드캐스트
 export const getBroadcastData = () => ([
-  { name: '유니캐스트', value: Math.floor(Math.random() * 70) + 20 }, // 20-90%
-  { name: '브로드캐스트', value: Math.floor(Math.random() * 10) + 5 }, // 5-15%
+  { name: '유니캐스트', value: Math.floor(Math.random() * 70) + 20 }, 
+  { name: '브로드캐스트/멀티캐스트', value: Math.floor(Math.random() * 10) + 5 }, 
 ]);
 
-// 그래프 7: 패킷 크기 분포 (히스토그램 바 차트)
+// 그래프 7 (사용하지 않음 - API에서 대체됨): 패킷 크기 분포
 export const getPacketSizeDistData = () => ([
-  { name: '0-64B', count: Math.floor(Math.random() * 5000) + 1000 }, // 제어/ACK
+  { name: '0-64B', count: Math.floor(Math.random() * 5000) + 1000 }, 
   { name: '65-256B', count: Math.floor(Math.random() * 3000) + 500 },
   { name: '257-1024B', count: Math.floor(Math.random() * 4000) + 1000 },
-  { name: '1025-1500B', count: Math.floor(Math.random() * 6000) + 2000 }, // 데이터 전송
+  { name: '1025-1500B', count: Math.floor(Math.random() * 6000) + 2000 }, 
 ]);
 
-// 그래프 8: 초당 DNS 쿼리 수 (라인 차트)
+// 그래프 8 (사용하지 않음 - API에서 대체됨): 초당 DNS 쿼리 수
 export const getDNSQueryData = () => generateTimeData(30).map(d => ({
   time: d.time,
   queries: Math.floor(Math.random() * 15) + 5,
