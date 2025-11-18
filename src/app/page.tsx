@@ -1,12 +1,12 @@
 // app/page.tsx
 'use client'; 
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import axios from 'axios';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar, ScatterChart, Scatter, ZAxis
 } from 'recharts';
-import ChartContainer from '@/app/components/ChartContainer';
 
 // Recharts에서 사용할 색상 팔레트
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658'];
@@ -14,10 +14,38 @@ const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d'
 // API 베이스 URL (환경에 맞게 수정)
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
 
+// Axios 인스턴스 생성
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 10000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
 // --- 차트 컴포넌트 인터페이스 정의 ---
 interface ChartProps {
   data: any;
 }
+
+// --- ChartContainer 컴포넌트 ---
+const ChartContainer: React.FC<{
+  title: string;
+  chartType: string;
+  description: string;
+  children: React.ReactNode;
+}> = ({ title, chartType, description, children }) => (
+  <div className="bg-white rounded-lg shadow-md p-4 flex flex-col h-full">
+    <div className="mb-2">
+      <h3 className="text-lg font-bold text-gray-800">{title}</h3>
+      <span className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">{chartType}</span>
+      <p className="text-sm text-gray-600 mt-1">{description}</p>
+    </div>
+    <div className="flex-1 min-h-0">
+      {children}
+    </div>
+  </div>
+);
 
 // --- 그래프 렌더링 함수 ---
 
@@ -29,48 +57,90 @@ const PacketIOChart: React.FC<ChartProps> = ({ data }) => (
       <YAxis stroke="#555" />
       <Tooltip />
       <Legend />
-      <Line type="monotone" dataKey="in" name="패킷 입력" stroke="#0088FE" dot={false} strokeWidth={2} />
-      <Line type="monotone" dataKey="out" name="패킷 출력" stroke="#00C49F" dot={false} strokeWidth={2} />
+      <Line 
+        type="monotone" 
+        dataKey="in" 
+        name="패킷 입력" 
+        stroke="#0088FE" 
+        dot={false} 
+        strokeWidth={2}
+        isAnimationActive={false}
+      />
+      <Line 
+        type="monotone" 
+        dataKey="out" 
+        name="패킷 출력" 
+        stroke="#00C49F" 
+        dot={false} 
+        strokeWidth={2}
+        isAnimationActive={false}
+      />
     </LineChart>
   </ResponsiveContainer>
 );
 
-const ProtocolShareChart: React.FC<ChartProps> = ({ data }) => (
-  <ResponsiveContainer width="100%" height="100%">
-    <PieChart>
-      <Pie
-        data={data}
-        cx="50%"
-        cy="50%"
-        innerRadius={0}
-        outerRadius={100}
-        fill="#8884d8"
-        paddingAngle={0}
-        dataKey="value"
-        labelLine={false}
-        label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(1)}%`}
-      >
-        {data.map((_: any, index: number) => (
-          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-        ))}
-      </Pie>
-      <Tooltip formatter={(value, name) => [`${value} 패킷`, name as string]} />
-    </PieChart>
-  </ResponsiveContainer>
-);
+const ProtocolShareChart: React.FC<ChartProps> = ({ data }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full text-gray-400">
+        <p>데이터 수집 중...</p>
+      </div>
+    );
+  }
 
-const AccumulatedProtocolChart: React.FC<ChartProps> = ({ data }) => (
-  <ResponsiveContainer width="100%" height="100%">
-    <BarChart data={data} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-      <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
-      <XAxis type="number" stroke="#555" />
-      <YAxis dataKey="name" type="category" stroke="#555" />
-      <Tooltip />
-      <Legend />
-      <Bar dataKey="packets" fill="#FFBB28" name="누적 패킷 수" />
-    </BarChart>
-  </ResponsiveContainer>
-);
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <PieChart>
+        <Pie
+          data={data}
+          cx="50%"
+          cy="50%"
+          innerRadius={0}
+          outerRadius={100}
+          fill="#8884d8"
+          paddingAngle={2}
+          dataKey="value"
+          labelLine={false}
+          label={({ name, percent }) => `${name.substring(0, 15)}...: ${(percent * 100).toFixed(1)}%`}
+        >
+          {data.map((_: any, index: number) => (
+            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+          ))}
+        </Pie>
+        <Tooltip formatter={(value: any) => [`${value} 패킷`, 'PPS 총합']} />
+      </PieChart>
+    </ResponsiveContainer>
+  );
+};
+
+const AccumulatedProtocolChart: React.FC<ChartProps> = ({ data }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full text-gray-400">
+        <p>데이터 수집 중...</p>
+      </div>
+    );
+  }
+
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={data} layout="vertical" margin={{ top: 5, right: 30, left: 100, bottom: 5 }}>
+        <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
+        <XAxis type="number" stroke="#555" />
+        <YAxis 
+          dataKey="name" 
+          type="category" 
+          stroke="#555" 
+          width={90}
+          tick={{ fontSize: 12 }}
+        />
+        <Tooltip />
+        <Legend />
+        <Bar dataKey="value" fill="#FFBB28" name="누적 패킷 수" />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+};
 
 const AvgPacketSizeChart: React.FC<ChartProps> = ({ data }) => (
   <ResponsiveContainer width="100%" height="100%">
@@ -94,7 +164,26 @@ const AvgPacketSizeChart: React.FC<ChartProps> = ({ data }) => (
 );
 
 const DataTransferHeatmap: React.FC<ChartProps> = ({ data }) => {
-  const maxZ = data.length > 0 ? Math.max(...data.map((d: any) => d.z)) : 1;
+  const generateHeatmapData = () => {
+    const days = ['일', '월', '화', '수', '목', '금', '토'];
+    const heatmapData = [];
+    
+    for (let day = 0; day < 7; day++) {
+      for (let hour = 0; hour < 24; hour++) {
+        heatmapData.push({
+          x: hour,
+          y: day,
+          z: Math.floor(Math.random() * 1000) + 100,
+          day: days[day],
+          hour: `${hour}:00`
+        });
+      }
+    }
+    return heatmapData;
+  };
+
+  const heatmapData = data && data.length > 0 ? data : generateHeatmapData();
+  const maxZ = Math.max(...heatmapData.map((d: any) => d.z));
   
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
@@ -117,8 +206,8 @@ const DataTransferHeatmap: React.FC<ChartProps> = ({ data }) => {
           dataKey="x" 
           type="number" 
           name="시간 (시)" 
-          domain={[-1, 24]} 
-          tickCount={13} 
+          domain={[0, 23]} 
+          tickCount={12} 
           tickFormatter={(tick) => `${tick}:00`}
           stroke="#555"
         />
@@ -126,17 +215,17 @@ const DataTransferHeatmap: React.FC<ChartProps> = ({ data }) => {
           dataKey="y" 
           type="number" 
           name="요일" 
-          domain={[-1, 7]} 
+          domain={[0, 6]} 
           tickCount={7} 
           tickFormatter={(tick) => ['일', '월', '화', '수', '목', '금', '토'][tick] || ''} 
           stroke="#555"
         />
         <ZAxis dataKey="z" range={[50, 400]} domain={[0, maxZ]} name="전송량 (Bytes)" />
-        <CustomTooltip />
+        <Tooltip content={<CustomTooltip />} />
         
         <Scatter 
           name="총 전송량" 
-          data={data} 
+          data={heatmapData} 
           fill="#ef4444" 
           opacity={0.7}
         />
@@ -188,7 +277,15 @@ const DNSQueryChart: React.FC<ChartProps> = ({ data }) => (
       <YAxis stroke="#555" />
       <Tooltip />
       <Legend />
-      <Line type="monotone" dataKey="queries" name="초당 쿼리 수" stroke="#FFBB28" dot={false} strokeWidth={2} />
+      <Line 
+        type="monotone" 
+        dataKey="queries" 
+        name="초당 쿼리 수" 
+        stroke="#FFBB28" 
+        dot={false} 
+        strokeWidth={2}
+        isAnimationActive={false}
+      />
     </LineChart>
   </ResponsiveContainer>
 );
@@ -197,24 +294,12 @@ const DNSQueryChart: React.FC<ChartProps> = ({ data }) => (
 
 const fetchData = async (endpoint: string) => {
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      mode: 'cors',
-    });
-    
-    if (!response.ok) {
-      console.error(`HTTP error! status: ${response.status}, endpoint: ${endpoint}`);
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-    
-    const data = await response.json();
-    console.log(`Data from ${endpoint}:`, data);
-    return data;
+    const response = await api.get(endpoint);
+    return response.data;
   } catch (error) {
-    console.error(`Error fetching ${endpoint}:`, error);
+    if (axios.isAxiosError(error)) {
+      console.warn(`서버 연결 실패 (${endpoint}):`, error.message);
+    }
     return null;
   }
 };
@@ -226,16 +311,22 @@ const transformPPSData = (apiData: any) => {
   return apiData.pps_data.map((value: number, index: number) => ({
     time: `${index}s`,
     in: value,
-    out: value * 0.8 // 출력은 입력의 80%로 가정 (실제 API에서 제공하면 수정)
+    out: value * 0.8
   }));
 };
 
 const transformTopIPsData = (apiData: any) => {
   if (!apiData || !apiData.top_ips_data) return [];
-  return Object.entries(apiData.top_ips_data).map(([ip, count]: [string, any]) => ({
-    name: ip,
-    value: count
-  }));
+  
+  return Object.entries(apiData.top_ips_data).map(([ip, ppsArray]: [string, any]) => {
+    const total = Array.isArray(ppsArray) 
+      ? ppsArray.reduce((sum, val) => sum + val, 0) 
+      : 0;
+    return {
+      name: ip,
+      value: Math.round(total)
+    };
+  }).filter(item => item.value > 0);
 };
 
 const transformAddressTypeDistribution = (apiData: any) => {
@@ -288,8 +379,7 @@ export default function DashboardPage() {
   });
   const [error, setError] = useState<string | null>(null);
 
-  // 데이터 갱신
-  const updateData = async () => {
+  const updateData = useCallback(async () => {
     try {
       const [
         mainData,
@@ -303,41 +393,38 @@ export default function DashboardPage() {
         fetchData('/data/dns_qps')
       ]);
 
-      console.log('Fetched data:', { mainData, addressType, packetSize, dnsData });
-
       const newData = {
         packetIO: transformPPSData(mainData),
         protocolShare: transformTopIPsData(mainData),
-        accumulatedProtocol: transformTopIPsData(mainData), // 누적 데이터로 사용
+        accumulatedProtocol: transformTopIPsData(mainData),
         avgPacketSize: mainData?.pps_data?.map((value: number, index: number) => ({
           x: index,
-          y: value * 64 // 평균 패킷 크기 추정
+          y: value * 64
         })) || [],
-        heatmap: [], // 히트맵 데이터는 별도 변환 필요
+        heatmap: [],
         broadcast: transformAddressTypeDistribution(addressType),
         packetSizeDist: transformPacketSizeDistribution(packetSize),
         dnsQuery: transformDNSQPS(dnsData),
       };
 
-      console.log('Transformed data:', newData);
       setData(newData);
-      setError(null);
+      
+      if (mainData || addressType || packetSize || dnsData) {
+        setError(null);
+      }
     } catch (error) {
-      console.error('Error updating data:', error);
-      setError('데이터를 가져오는 중 오류가 발생했습니다.');
+      console.warn('데이터 갱신 중 오류:', error);
+      if (!error) {
+        setError('서버에 연결할 수 없습니다. FastAPI 서버를 실행해주세요.');
+      }
     }
-  };
-
-  // 초기 로드 및 주기적 갱신
-  useEffect(() => {
-    updateData(); // 초기 로드
-    
-    const interval = setInterval(() => {
-      updateData();
-    }, 500);
-
-    return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    updateData();
+    const interval = setInterval(updateData, 1000);
+    return () => clearInterval(interval);
+  }, [updateData]);
 
   const charts = [
     { id: 1, title: '실시간 패킷 입/출력', chartType: '라인 차트', description: '들어오고 나가는 패킷의 양을 보여줍니다.', component: <PacketIOChart data={data.packetIO} /> },
@@ -352,8 +439,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-8">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gray-800">네트워크 패킷 분석 대시보드</h1>
+      <div className="mb-6">
         {error && (
           <div className="text-red-600 text-sm bg-red-50 px-4 py-2 rounded-lg">
             {error}
@@ -369,22 +455,7 @@ export default function DashboardPage() {
               chartType={graph.chartType}
               description={graph.description}
             >
-              {data[graph.id === 1 ? 'packetIO' : 
-                    graph.id === 2 ? 'protocolShare' :
-                    graph.id === 3 ? 'accumulatedProtocol' :
-                    graph.id === 4 ? 'avgPacketSize' :
-                    graph.id === 5 ? 'heatmap' :
-                    graph.id === 6 ? 'broadcast' :
-                    graph.id === 7 ? 'packetSizeDist' : 'dnsQuery'].length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                  <svg className="w-16 h-16 mb-4 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                  </svg>
-                  <p className="text-sm">데이터 로딩 중...</p>
-                </div>
-              ) : (
-                graph.component
-              )}
+              {graph.component}
             </ChartContainer>
           </div>
         ))}
